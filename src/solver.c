@@ -3,7 +3,7 @@
 
 int maze_solve(Maze *m)
 {
-    const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};   /* N E S W */
+    const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};   // N E S W 
     const int wall[4] = {WALL_N, WALL_E, WALL_S, WALL_W};
 
     Point *stack = malloc((size_t)m->width * m->height * sizeof *stack);
@@ -17,13 +17,13 @@ int maze_solve(Maze *m)
     while (top > 0) {
         Point c = stack[top - 1];
         if (c.x == m->exit.x && c.y == m->exit.y)
-            break;                                   /* sortie trouvée */
+            break;                                   // sortie trouvée 
 
         bool moved = false;
         for (int d = 0; d < 4 && !moved; d++) {
             int nx = c.x + dx[d], ny = c.y + dy[d];
             if (nx < 0 || nx >= m->width || ny < 0 || ny >= m->height) continue;
-            if (m->cells[c.y][c.x].walls & wall[d]) continue;    /* mur : on ne passe pas */
+            if (m->cells[c.y][c.x].walls & wall[d]) continue;    // mur : on ne passe pas
             if (m->cells[ny][nx].visited) continue;
 
             m->cells[ny][nx].visited = true;
@@ -31,7 +31,7 @@ int maze_solve(Maze *m)
             stack[top++] = (Point){nx, ny};
             moved = true;
         }
-        if (!moved) {                                /* impasse : retour arrière */
+        if (!moved) {                                // impasse : retour arrière
             m->cells[c.y][c.x].on_path = false;
             top--;
         }
