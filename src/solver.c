@@ -4,7 +4,7 @@
 int maze_solve(Maze *m)
 {
     const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};   // N E S W 
-    const int wall[4] = {WALL_N, WALL_E, WALL_S, WALL_W};
+    const int wall[4] = {NORD, EST, SUD, OUEST};
 
     Point *stack = malloc((size_t)m->width * m->height * sizeof *stack);
     if (!stack) return -1;
