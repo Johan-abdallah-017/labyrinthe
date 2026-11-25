@@ -34,7 +34,6 @@ Maze *maze_create(int dimx, int dimy)
             m->grid[y][x].x = x;
             m->grid[y][x].y = y;
             m->grid[y][x].visited = 0;
-            m->grid[y][x].on_path = false;
             for (d = 0; d < 4; d++)
                 m->grid[y][x].walls[d] = 1;    /* tous les murs au depart */
         }
