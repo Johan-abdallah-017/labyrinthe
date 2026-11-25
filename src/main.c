@@ -1,10 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include "maze.h"
 
 static void usage(const char *prog)
 {
-    fprintf(stderr, "Usage : %s N M [fichier.html] [graine]\n"
+    fprintf(stderr, "Usage : %s N M [fichier.html]\n"
                     "  N : nombre de lignes, M : nombre de colonnes\n",
             prog);
 }
@@ -19,7 +20,6 @@ int main(int argc, char *argv[])
     int n = atoi(argv[1]);
     int mcols = atoi(argv[2]);
     const char *out = (argc > 3) ? argv[3] : "labyrinthe.html";
-    unsigned int seed = (argc > 4) ? (unsigned int)strtoul(argv[4], NULL, 10) : 42u;
 
     Maze *m = maze_create(mcols, n);
     if (m == NULL) {
@@ -27,7 +27,9 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    maze_generate(m, seed);
+    srand((unsigned int)time(NULL));                 // un labyrinthe différent à chaque lancement
+    maze_generate(m);
+    maze_set_entry_exit(m);                          // choix de l'entrée et de la sortie
 
     int len = maze_solve(m);
     if (len < 0)
