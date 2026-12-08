@@ -131,7 +131,26 @@ int maze_export_html(const Maze *m, const char *filename)
           "  justify-content:center; color:#5a6580; font-size:.92rem; }\n"
           ".pt { display:inline-block; width:12px; height:12px; border-radius:50%;\n"
           "  margin-right:6px; vertical-align:middle; }\n"
-          "</style>\n</head>\n<body>\n", f);
+          ".carte { overflow:auto; max-height:80vh; }\n"
+          ".joueur { fill:#2563eb; stroke:#fff; stroke-width:2; }\n"
+          "#message { min-height:1.4em; font-weight:bold; margin:12px 0 0; }\n"
+          "body.sombre { --mur:#e5e9f5; color:#e5e9f5; background:#12172a; }\n"
+          "body.sombre .carte { background:#1d2440; }\n"
+          "body.sombre .info, body.sombre .legende { color:#aab3cc; }\n"
+          "body.sombre button { background:#3b4a7a; color:#fff; }\n"
+          ".haut, .bas { width:100%; max-width:1200px; }\n"
+          ".haut { justify-content:flex-start; }\n"
+          ".bas { justify-content:space-between; margin-top:24px; }\n"
+          "#menu { position:relative; }\n"
+          "summary { list-style:none; cursor:pointer; border-radius:999px; padding:9px 18px;\n"
+          "  color:#fff; background:#3b4a7a; }\n"
+          ".liste { position:absolute; top:44px; left:0; z-index:1; display:flex;\n"
+          "  flex-direction:column; min-width:160px; background:#26304f; border-radius:8px; }\n"
+          ".liste button { text-align:left; border-radius:8px; background:transparent; }\n"
+          "body.sombre .liste button { background:transparent; }\n"
+          ".liste button:hover, body.sombre .liste button:hover { background:#3b4a7a; }\n"
+          "#chrono { margin-left:auto; font:bold 1.5rem monospace; }\n"
+          "</style>\n</head>\n<body class=\"sombre\">\n", f);
 
     /* --- Titre, informations, boutons --- */
     fprintf(f, "<h1>Labyrinthe</h1>\n<p class=\"info\">%d lignes &times; %d colonnes",
@@ -141,10 +160,18 @@ int maze_export_html(const Maze *m, const char *filename)
     else
         fputs(" &mdash; aucune solution trouvée", f);
     fputs("</p>\n"
-          "<div class=\"barre\">\n"
-          "<label><input type=\"checkbox\" id=\"sol\" checked> Afficher la solution</label>\n"
+          "<div class=\"barre haut\">\n"
+          "<details id=\"menu\"><summary>Options &#9662;</summary><div class=\"liste\">\n"
+          "<button id=\"moins\" type=\"button\">Zoom &minus;</button>\n"
+          "<button id=\"plus\" type=\"button\">Zoom +</button>\n"
+          "<button id=\"clair\" type=\"button\">Thème clair</button>\n"
+          "<button id=\"fonce\" type=\"button\">Thème sombre</button>\n"
+          "</div></details>\n"
           "<button id=\"rejouer\" type=\"button\">Rejouer l'animation</button>\n"
-          "</div>\n<div class=\"carte\">\n", f);
+          "<button id=\"recommencer\" type=\"button\">Recommencer</button>\n"
+          "<span id=\"chrono\">00:00.0</span>\n"
+          "</div>\n<p class=\"info\">Jouez avec les flèches du clavier.</p>\n"
+          "<div class=\"carte\">\n", f);
 
     /* --- Dessin SVG --- */
     fprintf(f, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %d %d\" "
@@ -175,7 +202,9 @@ int maze_export_html(const Maze *m, const char *filename)
 
     write_marker(f, m->entry_x, m->entry_y, "entree", "E");
     write_marker(f, m->exit_x, m->exit_y, "sortie", "S");
-    fputs("</svg>\n</div>\n", f);
+    fprintf(f, "<circle id=\"joueur\" class=\"joueur\" cx=\"%d\" cy=\"%d\" r=\"%d\"/>\n",
+            CENTRE(m->entry_x), CENTRE(m->entry_y), CELL / 4);
+    fputs("</svg>\n</div>\n<p id=\"message\" aria-live=\"polite\"></p>\n", f);
 
     /* --- Legende et script --- */
     fputs("<div class=\"legende\">\n"
@@ -183,22 +212,140 @@ int maze_export_html(const Maze *m, const char *filename)
           "<span><i class=\"pt\" style=\"background:var(--sortie)\"></i>Sortie</span>\n"
           "<span><i class=\"pt\" style=\"background:var(--chemin)\"></i>Chemin solution</span>\n"
           "</div>\n"
-          "<script>\n"
-          "var sol = document.getElementById('sol');\n"
-          "var groupe = document.getElementById('solution');\n"
-          "var trace = document.getElementById('trace');\n"
-          "sol.addEventListener('change', function () {\n"
-          "  if (groupe) groupe.style.display = this.checked ? '' : 'none';\n"
-          "});\n"
-          "document.getElementById('rejouer').addEventListener('click', function () {\n"
+          "<div class=\"barre bas\">\n"
+          "<label><input type=\"checkbox\" id=\"sol\"> Afficher la solution</label>\n"
+          "<button id=\"svgdl\" type=\"button\">Télécharger en SVG</button>\n"
+          "</div>\n", f);
+
+    /* --- Donnees du jeu : un nombre par case, un bit par mur --- */
+    fprintf(f, "<script>\nvar COLS = %d, LIGNES = %d, CASE = %d, MARGE = %d;\n",
+            m->dimx, m->dimy, CELL, MARGIN);
+    fprintf(f, "var DEPART = [%d, %d], ARRIVEE = [%d, %d];\nvar MURS = [",
+            m->entry_x, m->entry_y, m->exit_x, m->exit_y);
+    for (y = 0; y < m->dimy; y++) {
+        for (x = 0; x < m->dimx; x++) {
+            const int *w4 = m->grid[y][x].walls;
+            fprintf(f, "%d,", w4[NORD] + 2 * w4[EST] + 4 * w4[SUD] + 8 * w4[OUEST]);
+        }
+        fputs("\n", f);
+    }
+    fputs("];\n", f);
+
+    fputs("var $ = function (id) { return document.getElementById(id); };\n"
+          "var sol = $('sol'), groupe = $('solution'), trace = $('trace');\n"
+          "var svg = document.querySelector('svg'), joueur = $('joueur');\n"
+          "\n"
+          "/* Solution : masquee au depart */\n"
+          "function montrer() {\n"
+          "  if (groupe) groupe.style.display = sol.checked ? '' : 'none';\n"
+          "}\n"
+          "function rejouer() {\n"
           "  if (!trace) return;\n"
           "  sol.checked = true;\n"
-          "  groupe.style.display = '';\n"
+          "  montrer();\n"
           "  trace.classList.remove('anime');\n"
           "  void trace.getBoundingClientRect();\n"
           "  trace.classList.add('anime');\n"
+          "}\n"
+          "sol.addEventListener('change', montrer);\n"
+          "$('rejouer').addEventListener('click', rejouer);\n"
+          "montrer();\n", f);
+    fputs("\n"
+          "/* Zoom */\n"
+          "var base = 0, zoom = 1;\n"
+          "function zoomer(facteur) {\n"
+          "  if (!base) base = svg.getBoundingClientRect().width;\n"
+          "  zoom = Math.min(16, Math.max(0.25, zoom * facteur));\n"
+          "  svg.style.maxWidth = 'none';\n"
+          "  svg.style.width = (base * zoom) + 'px';\n"
+          "}\n"
+          "$('plus').addEventListener('click', function () { zoomer(1.25); });\n"
+          "$('moins').addEventListener('click', function () { zoomer(0.8); });\n"
+          "\n"
+          "/* Theme */\n"
+          "function theme(sombre) {\n"
+          "  document.body.classList.toggle('sombre', sombre);\n"
+          "  $('menu').open = false;\n"
+          "}\n"
+          "$('clair').addEventListener('click', function () { theme(false); });\n"
+          "$('fonce').addEventListener('click', function () { theme(true); });\n", f);
+    fputs("\n"
+          "/* Telechargement : les styles sont recopies dans le fichier SVG */\n"
+          "$('svgdl').addEventListener('click', function () {\n"
+          "  var copie = svg.cloneNode(true);\n"
+          "  copie.removeAttribute('style');\n"
+          "  copie.querySelector('#joueur').remove();\n"
+          "  if (!sol.checked && copie.querySelector('#solution'))\n"
+          "    copie.querySelector('#solution').remove();\n"
+          "  var style = document.createElementNS('http://www.w3.org/2000/svg', 'style');\n"
+          "  style.textContent = '.mur{fill:none;stroke:#1f2a44;stroke-width:3;stroke-linecap:round}'\n"
+          "    + '.trace{fill:none;stroke:#ff7a18;stroke-linecap:round;stroke-linejoin:round}'\n"
+          "    + '.entree{fill:#2e9e5b}.sortie{fill:#d64545}'\n"
+          "    + '.lettre{fill:#fff;font:bold 14px sans-serif;text-anchor:middle;dominant-baseline:central}';\n"
+          "  copie.insertBefore(style, copie.firstChild);\n"
+          "  var blob = new Blob([new XMLSerializer().serializeToString(copie)], {type: 'image/svg+xml'});\n"
+          "  var lien = document.createElement('a');\n"
+          "  lien.href = URL.createObjectURL(blob);\n"
+          "  lien.download = 'labyrinthe.svg';\n"
+          "  lien.click();\n"
+          "});\n", f);
+    fputs("\n"
+          "/* Jeu au clavier : [dx, dy, bit du mur] */\n"
+          "var TOUCHES = { ArrowUp: [0, -1, 1], ArrowRight: [1, 0, 2],\n"
+          "                ArrowDown: [0, 1, 4], ArrowLeft: [-1, 0, 8] };\n"
+          "var px, py, pas;\n"
+          "\n"
+          "/* Chronometre : demarre au premier deplacement, s'arrete a la sortie */\n"
+          "var debut = 0, minuteur = null;\n"
+          "function afficher(ms) {\n"
+          "  var d = Math.floor(ms / 100);\n"
+          "  var min = Math.floor(d / 600), s = Math.floor(d / 10) % 60;\n"
+          "  $('chrono').textContent = String(min).padStart(2, '0') + ':'\n"
+          "    + String(s).padStart(2, '0') + '.' + (d % 10);\n"
+          "}\n"
+          "function demarrer() {\n"
+          "  debut = performance.now();\n"
+          "  minuteur = setInterval(function () { afficher(performance.now() - debut); }, 100);\n"
+          "}\n"
+          "function arreter() {\n"
+          "  clearInterval(minuteur);\n"
+          "  minuteur = null;\n"
+          "}\n"
+          "function placer() {\n"
+          "  joueur.setAttribute('cx', MARGE + px * CASE + CASE / 2);\n"
+          "  joueur.setAttribute('cy', MARGE + py * CASE + CASE / 2);\n"
+          "}\n"
+          "function recommencer() {\n"
+          "  px = DEPART[0]; py = DEPART[1]; pas = 0;\n"
+          "  arreter();\n"
+          "  afficher(0);\n"
+          "  $('message').textContent = '';\n"
+          "  placer();\n"
+          "}\n"
+          "document.addEventListener('keydown', function (e) {\n"
+          "  var t = TOUCHES[e.key];\n"
+          "  if (!t) return;\n"
+          "  e.preventDefault();\n"
+          "  if (px === ARRIVEE[0] && py === ARRIVEE[1]) return;\n"
+          "  if (MURS[py * COLS + px] & t[2]) return;          /* mur */\n"
+          "  var nx = px + t[0], ny = py + t[1];\n"
+          "  if (nx < 0 || nx >= COLS || ny < 0 || ny >= LIGNES) return;\n"
+          "  if (pas === 0) demarrer();\n"
+          "  px = nx; py = ny; pas++;\n"
+          "  placer();\n"
+          "  joueur.scrollIntoView({ block: 'nearest', inline: 'nearest' });\n"
+          "  if (px === ARRIVEE[0] && py === ARRIVEE[1]) {\n"
+          "    arreter();\n"
+          "    afficher(performance.now() - debut);\n"
+          "    $('message').textContent = 'Bravo ! Sortie trouvée en ' + pas\n"
+          "      + ' déplacements, temps : ' + $('chrono').textContent;\n"
+          "  }\n"
           "});\n"
-          "</script>\n</body>\n</html>\n", f);
+          "$('recommencer').addEventListener('click', function () { recommencer(); this.blur(); });\n"
+          "recommencer();\n"
+          "</script>\n"
+          "</body>\n"
+          "</html>\n", f);
 
     if (ferror(f)) {
         fclose(f);
